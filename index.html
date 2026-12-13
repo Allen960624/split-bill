@@ -43,7 +43,7 @@ button.p{background:var(--accent);border-color:var(--accent);color:#fff}
 
 <section class="card">
 <h2>1. 成員</h2>
-<div class="r"><input id="mn" placeholder="輸入名字" maxlength="12"><button class="p" id="ma" style="flex:0 0 auto">加入</button><button id="demo" style="flex:0 0 auto">載入範例</button></div>
+<div class="r"><input id="mn" placeholder="輸入名字" maxlength="12"><button class="p" id="ma" style="flex:0 0 auto">加入</button><button id="demo" style="flex:0 0 auto">載入範例</button><button id="rst" style="flex:0 0 auto">重置</button></div>
 <div class="chips" id="chips"></div>
 <p class="msg" id="m1"></p>
 </section>
@@ -125,6 +125,11 @@ $('ae').onclick=()=>{
  if(!p.length){$('m2').textContent='至少選一位分攤者';return}
  $('m2').textContent='';S.e.push({id:Date.now(),d,a,y:$('py').value,c:$('ct').value,p});
  $('ds').value='';$('am').value='';save();render()};
+let rt=null;
+$('rst').onclick=()=>{const b=$('rst');
+ if(rt){clearTimeout(rt);rt=null;S={m:[],e:[]};save();$('m1').textContent='';$('m2').textContent='';b.textContent='重置';b.style.cssText='flex:0 0 auto';render();return}
+ b.textContent='再按一次確認清除';b.style.cssText='flex:0 0 auto;color:var(--neg);border-color:var(--neg)';
+ rt=setTimeout(()=>{rt=null;b.textContent='重置';b.style.cssText='flex:0 0 auto'},4000)};
 $('demo').onclick=()=>{const m=['小明','小華','小美','阿傑'],i=Date.now();
  S={m,e:[{id:i,d:'高鐵票',a:2400,y:'小明',c:'🚗 交通',p:m},{id:i+1,d:'民宿一晚',a:4800,y:'小華',c:'🏨 住宿',p:m},
  {id:i+2,d:'燒肉晚餐',a:3250,y:'小美',c:'🍜 餐飲',p:m},{id:i+3,d:'遊樂園門票',a:1800,y:'阿傑',c:'🎟️ 娛樂',p:['小明','小美','阿傑']}]};save();render()};
