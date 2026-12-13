@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>分帳小幫手：旅行與聚餐結算</title>
+<meta name="claude:search" content="A group expense splitting tool for trips and dinners. Add members, record who paid and who shared each expense, then see each person's balance, the fewest transfers needed to settle up, and a spending-by-category chart. Clean card layout, light and dark mode. Similar to Splitwise.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f3f7fb;--card:#fff;--text:#1d2733;--muted:#6b7a8a;--accent:#2f7bd9;--line:#e1e8f0;--pos:#1f9d62;--neg:#d94a3d}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#14191f;--card:#1e252d;--text:#e8eef5;--muted:#9aa8b8;--accent:#5aa2f5;--line:#2c3641;--pos:#4cc38a;--neg:#ff7a6b}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#14191f;--card:#1e252d;--text:#e8eef5;--muted:#9aa8b8;--accent:#5aa2f5;--line:#2c3641;--pos:#4cc38a;--neg:#ff7a6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;padding:16px;display:flex;justify-content:center}
+main{width:100%;max-width:560px;display:grid;gap:14px;align-content:start}
+h1{font-size:1.3rem;text-align:center;margin:6px 0 0}
+h2{font-size:1rem;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+input,select{padding:9px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:1rem;min-width:0;width:100%}
+.r{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.r>*{flex:1 1 120px}
+button{cursor:pointer;font-size:.95rem;border-radius:9px;padding:9px 14px;border:1px solid var(--line);background:none;color:var(--text)}
+button.p{background:var(--accent);border-color:var(--accent);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:4px 6px 4px 12px;display:flex;gap:4px;align-items:center}
+.chip button{border:0;padding:0 6px;color:var(--muted)}
+.checks{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 10px}
+.checks label{display:flex;gap:4px;align-items:center}
+.checks input{width:auto}
+.item{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
+.item:last-child{border:0}
+.item small{color:var(--muted);display:block}
+.pos{color:var(--pos);font-weight:600}.neg{color:var(--neg);font-weight:600}
+.bar{height:10px;border-radius:5px;background:var(--accent);margin-top:4px}
+.msg{color:var(--neg);font-size:.9rem;min-height:1.1em;margin:4px 0 0}
+.muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<h1>💸 分帳小幫手</h1>
+
+<section class="card">
+<h2>1. 成員</h2>
+<div class="r"><input id="mn" placeholder="輸入名字" maxlength="12"><button class="p" id="ma" style="flex:0 0 auto">加入</button><button id="demo" style="flex:0 0 auto">載入範例</button></div>
+<div class="chips" id="chips"></div>
+<p class="msg" id="m1"></p>
+</section>
+
+<section class="card">
+<h2>2. 新增支出</h2>
+<div class="r"><input id="ds" placeholder="內容（例：晚餐）" maxlength="30"><input id="am" type="number" inputmode="numeric" min="1" placeholder="金額"></div>
+<div class="r"><select id="py"></select><select id="ct"><option>🍜 餐飲</option><option>🚗 交通</option><option>🏨 住宿</option><option>🎟️ 娛樂</option><option>🛍️ 其他</option></select></div>
+<div class="muted" style="font-size:.9rem">誰要分攤？</div>
+<div class="checks" id="pt"></div>
+<button class="p" id="ae">新增支出</button>
+<p class="msg" id="m2"></p>
+</section>
+
+<section class="card"><h2>3. 支出紀錄</h2><div id="ex"></div></section>
+<section class="card"><h2>4. 每人收支</h2><div id="bl"></div></section>
+<section class="card"><h2>5. 最少轉帳方案</h2><div id="tr"></div></section>
+<section class="card"><h2>6. 分類統計</h2><div id="st"></div></section>
+<p class="muted" style="text-align:center;font-size:.8rem">資料只存在你的瀏覽器中</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let S={m:[],e:[]};
+try{const d=JSON.parse(localStorage.getItem('sb_data'));if(d&&d.m&&d.e)S=d}catch(x){}
+const save=()=>{try{localStorage.setItem('sb_data',JSON.stringify(S))}catch(x){}};
+const fmt=n=>'$'+n.toLocaleString();
+function share(e){ // 整數均分，餘數分給前幾位
+ const n=e.p.length,b=Math.floor(e.a/n),r=e.a-b*n,o={};
+ e.p.forEach((k,i)=>o[k]=b+(i<r?1:0));return o}
+function balances(){
+ const b={};S.m.forEach(k=>b[k]=0);
+ S.e.forEach(e=>{b[e.y]+=e.a;const s=share(e);for(const k in s)b[k]-=s[k]});return b}
+function settle(b){ // 貪婪演算法：最大債權人 vs 最大債務人
+ const c=[],d=[];
+ for(const k in b){if(b[k]>0)c.push([k,b[k]]);else if(b[k]<0)d.push([k,-b[k]])}
+ const out=[];
+ while(c.length&&d.length){
+  c.sort((x,y)=>y[1]-x[1]);d.sort((x,y)=>y[1]-x[1]);
+  const t=Math.min(c[0][1],d[0][1]);
+  out.push([d[0][0],c[0][0],t]);c[0][1]-=t;d[0][1]-=t;
+  if(!c[0][1])c.shift();if(!d[0][1])d.shift()}
+ return out}
+function el(t,txt,cls){const x=document.createElement(t);if(txt!=null)x.textContent=txt;if(cls)x.className=cls;return x}
+function render(){
+ const ch=$('chips');ch.innerHTML='';
+ S.m.forEach(k=>{const c=el('span',k,'chip'),x=el('button','✕');x.onclick=()=>{
+  if(S.e.some(e=>e.y===k||e.p.includes(k))){$('m1').textContent='「'+k+'」已有支出紀錄，無法刪除';return}
+  S.m=S.m.filter(z=>z!==k);save();render()};c.append(x);ch.append(c)});
+ $('py').innerHTML='';S.m.forEach(k=>$('py').append(new Option('付款人：'+k,k)));
+ $('pt').innerHTML='';S.m.forEach(k=>{const l=el('label');const i=document.createElement('input');i.type='checkbox';i.value=k;i.checked=true;l.append(i,k);$('pt').append(l)});
+ const ex=$('ex');ex.innerHTML='';
+ if(!S.e.length)ex.append(el('p','還沒有支出','muted'));
+ S.e.slice().reverse().forEach(e=>{const r=el('div',null,'item'),l=el('div');
+  l.append(document.createTextNode(e.c+' '+e.d),el('small',e.y+' 先付，'+e.p.join('、')+' 分攤'));
+  const rt=el('div');rt.append(el('b',fmt(e.a)));const x=el('button','✕');x.onclick=()=>{S.e=S.e.filter(z=>z.id!==e.id);save();render()};rt.append(x);
+  r.append(l,rt);ex.append(r)});
+ const b=balances(),bl=$('bl');bl.innerHTML='';
+ if(!S.m.length)bl.append(el('p','請先加入成員','muted'));
+ S.m.forEach(k=>{const r=el('div',null,'item');r.append(el('span',k),el('span',(b[k]>0?'應收 ':b[k]<0?'應付 ':'打平 ')+fmt(Math.abs(b[k])),b[k]>0?'pos':b[k]<0?'neg':'muted'));bl.append(r)});
+ const tr=$('tr');tr.innerHTML='';const t=settle(b);
+ if(!t.length)tr.append(el('p',S.e.length?'大家都已結清 🎉':'新增支出後會顯示','muted'));
+ t.forEach(x=>{const r=el('div',null,'item');r.append(el('span',x[0]+' → '+x[1]),el('b',fmt(x[2])));tr.append(r)});
+ const st=$('st');st.innerHTML='';const cat={};S.e.forEach(e=>cat[e.c]=(cat[e.c]||0)+e.a);
+ const tot=Object.values(cat).reduce((a,c)=>a+c,0);
+ if(!tot)st.append(el('p','尚無資料','muted'));
+ Object.entries(cat).sort((a,c)=>c[1]-a[1]).forEach(([k,v])=>{const w=el('div',null,'item');w.style.display='block';
+  const h=el('div',null);h.style.cssText='display:flex;justify-content:space-between';h.append(el('span',k),el('span',fmt(v)+'（'+Math.round(v/tot*100)+'%）'));
+  const bar=el('div',null,'bar');bar.style.width=(v/tot*100)+'%';w.append(h,bar);st.append(w)});
+ if(tot){const g=el('p','總支出 '+fmt(tot)+'，平均每人 '+fmt(Math.round(tot/Math.max(S.m.length,1))),'muted');st.append(g)}
+}
+$('ma').onclick=()=>{const v=$('mn').value.trim();$('m1').textContent='';
+ if(!v)return;if(S.m.includes(v)){$('m1').textContent='名字重複了';return}
+ S.m.push(v);$('mn').value='';save();render()};
+$('mn').onkeydown=e=>{if(e.key==='Enter')$('ma').click()};
+$('ae').onclick=()=>{
+ const d=$('ds').value.trim(),a=Math.round(+$('am').value),p=[...$('pt').querySelectorAll('input:checked')].map(i=>i.value);
+ if(S.m.length<2){$('m2').textContent='請先加入至少 2 位成員';return}
+ if(!d||!(a>0)){$('m2').textContent='請輸入內容與正確金額';return}
+ if(!p.length){$('m2').textContent='至少選一位分攤者';return}
+ $('m2').textContent='';S.e.push({id:Date.now(),d,a,y:$('py').value,c:$('ct').value,p});
+ $('ds').value='';$('am').value='';save();render()};
+$('demo').onclick=()=>{const m=['小明','小華','小美','阿傑'],i=Date.now();
+ S={m,e:[{id:i,d:'高鐵票',a:2400,y:'小明',c:'🚗 交通',p:m},{id:i+1,d:'民宿一晚',a:4800,y:'小華',c:'🏨 住宿',p:m},
+ {id:i+2,d:'燒肉晚餐',a:3250,y:'小美',c:'🍜 餐飲',p:m},{id:i+3,d:'遊樂園門票',a:1800,y:'阿傑',c:'🎟️ 娛樂',p:['小明','小美','阿傑']}]};save();render()};
+render();
+</script>
+</body>
+</html>
